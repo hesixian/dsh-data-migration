@@ -3,8 +3,8 @@
 从两台盘的机器（源机器，插件在 `D:\code\...`）迁移到**只有 C 盘**的机器时按顺序执行。
 每一步给出**命令**和**期望输出**；不符就跳到文末排查表。
 
-> 本清单对应**包含本次修复**的版本。这些修复在 **PR #3**（分支 `fix/cross-machine-portability`）里。
-> 直接 `git clone` 主分支会拿到**没有修复的旧代码**，今晚就白跑了。所以阶段 2 必须先解决代码来源。
+> 本清单对应**包含本次修复**的版本（源码随包携带 / 路径自动改道 / 安装后校验），
+> 这些修复已合并进 `main`（PR #3）。直接 `git clone` 主分支拿到的就是正确版本。
 
 ## 这台新机器上会发生什么（先读这段）
 
@@ -53,13 +53,11 @@ link:D:/code/提示词/dsh-safe-plugin
 **推荐 B（今晚最稳）**，因为这台机器连 `github.com:443` 被阻断（`api.github.com` 通、`github.com` 不通），
 新机器的网络状况未知：
 
-**A. 走 GitHub** —— 先在 GitHub 上把 **PR #3 合并进 main**，或者直接取该分支：
+**A. 走 GitHub** —— 修复已合并进 `main`，直接 clone 主分支即可：
 
 ```powershell
-git clone -b fix/cross-machine-portability https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migration
+git clone https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migration
 ```
-
-（合并后再 clone 主分支也可以。**不要**在未合并时 clone 主分支。）
 
 **B. 走 U 盘** —— 把这台机器的 `D:\code\dsh-data-migration` 整个目录拷到新机器的 `C:\code\dsh-data-migration`，
 拷贝时排除 `node_modules` 和 `.git`。新机器上再 `pnpm install && pnpm build` 即可。

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { PICKER_OUTPUT_PREAMBLE, decodePickerOutput, pickerScript } from '../src/index.js'
+import { PICKER_OUTPUT_PREAMBLE, PICKER_UNAVAILABLE_MESSAGE, decodePickerOutput, pickerAvailable, pickerScript, platformOf } from '../src/index.js'
 
 /**
  * Cover for the native picker's transcription path.
@@ -42,6 +42,25 @@ function literal(value: string): string {
 }
 
 describe('picker output transcription', () => {
+  it('offers the native picker only where powershell.exe exists', () => {
+    expect(pickerAvailable('win32')).toBe(true)
+    for (const platform of ['linux', 'darwin', 'freebsd'] as NodeJS.Platform[]) {
+      expect(pickerAvailable(platform), `platform ${platform}`).toBe(false)
+    }
+    // The message has to name the actual restriction, not just fail.
+    expect(PICKER_UNAVAILABLE_MESSAGE).toContain('Windows')
+    expect(PICKER_UNAVAILABLE_MESSAGE).toContain('填写')
+  })
+
+  it('does not mistake a cordis config object for a platform', () => {
+    // cordis calls `apply(ctx, config)` with the row's config, which is an empty
+    // object for this plugin. Passing that straight to the guard would answer
+    // "not win32" and disable the dialog on the host that actually has one.
+    expect(platformOf({})).toBe(process.platform)
+    expect(platformOf(undefined)).toBe(process.platform)
+    expect(platformOf({ platform: 'linux' })).toBe('linux')
+  })
+
   it('decodes the UTF-8 the picker script pins', () => {
     expect(decodePickerOutput(Buffer.from(CHINESE_PATH, 'utf8'))).toBe(CHINESE_PATH)
   })

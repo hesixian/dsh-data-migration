@@ -237,7 +237,21 @@ export function DataMigrationPanel(): ReactElement {
   const pickInto = useCallback(
     (route: 'pick-directory' | 'pick-file', apply: (path: string) => void): void => {
       void run('等待系统对话框', async () => {
-        const result = await post<{ path?: string | null }>(`${API}/${route}`, {})
+        const result = await post<{
+          path?: string | null
+          unsupported?: boolean
+          message?: string
+        }>(`${API}/${route}`, {})
+        // A non-Windows host has no native dialog. Reporting a cancel would send
+        // the user back to the same dead button, so the host's own instruction
+        // (type the path yourself) is what the panel shows.
+        if (result.unsupported === true) {
+          setStatus({
+            tone: 'idle',
+            text: result.message ?? '本机没有系统文件对话框；请直接填写完整路径。',
+          })
+          return
+        }
         if (typeof result.path === 'string' && result.path.length > 0) {
           apply(result.path)
           setStatus({ tone: 'idle', text: '已选择位置。' })

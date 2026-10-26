@@ -20,7 +20,7 @@ interface Captured {
   routes: Map<string, (request: IncomingMessage, response: ServerResponse) => Promise<unknown> | unknown>
 }
 
-function mount(): Captured {
+function mount(platform: NodeJS.Platform = process.platform): Captured {
   const routes: Captured['routes'] = new Map()
   const ctx = {
     webServer: {
@@ -33,7 +33,7 @@ function mount(): Captured {
       run()
     },
   }
-  apply(ctx as never)
+  apply(ctx as never, { platform })
   return { routes }
 }
 
@@ -110,6 +110,25 @@ describe('migration host routes', () => {
     // is what an unregistered path falls through to, so this also pins that
     // the route exists rather than merely being registered somewhere.
     expect((await call(routes, 'pick-file', {}, 'GET')).status).toBe(403)
+  })
+
+  it('answers a picker request instead of spawning where no dialog exists', async () => {
+    // Regression: the picker is a powershell.exe + WinForms call. Off Windows it
+    // used to be attempted anyway, so the panel waited out the two-minute
+    // timeout for a dialog that could never appear. The route now reports the
+    // limitation in its own envelope — and still succeeds, so the panel shows an
+    // instruction rather than an error.
+    const { routes } = mount('linux')
+    for (const path of ['pick-directory', 'pick-file']) {
+      const result = await call(routes, path, {})
+      expect(result.status).toBe(200)
+      expect(JSON.parse(result.payload)).toMatchObject({
+        ok: true,
+        path: null,
+        unsupported: true,
+      })
+      expect(JSON.parse(result.payload).message).toContain('Windows')
+    }
   })
 
   it('exports into a folder chosen by the picker', async () => {

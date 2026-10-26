@@ -32,6 +32,42 @@ const MAX_BODY_BYTES = 16 * 1024
 /** The picker stays open until the user decides; it never holds the data lock. */
 const PICKER_TIMEOUT_MS = 120_000
 
+/**
+ * Whether this host can show a native picker.
+ *
+ * The dialog is `powershell.exe` + WinForms, so it exists only where that shell
+ * does. Everywhere else the picker would fail as a bare `spawn ENOENT` — or,
+ * worse, as a dialog that never appears while the panel sits on "等待系统对话框"
+ * for the full two-minute timeout. The route asks this first and answers with a
+ * message instead of attempting the spawn.
+ */
+export function pickerAvailable(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32'
+}
+
+/** What the panel says when the host has no native picker. */
+export const PICKER_UNAVAILABLE_MESSAGE =
+  '系统文件对话框仅在 Windows 上可用；请直接填写完整路径，例如 /home/me/backup.dsh-migrate'
+
+/**
+ * Plugin config, and the seam the tests use to pretend to be another host.
+ *
+ * Cordis calls `apply(ctx, config)` with the row's config object, so this second
+ * parameter cannot be a bare platform string: an empty config `{}` would then be
+ * read as "not win32" and silently disable the picker on the Windows host that
+ * has one. A string field inside the object is unambiguous either way.
+ */
+export interface ApplyOptions {
+  /** Host platform reported to the picker guard; defaults to `process.platform`. */
+  platform?: NodeJS.Platform
+}
+
+/** Resolve the platform the picker guard asks about, ignoring non-string config. */
+export function platformOf(options: ApplyOptions | undefined): NodeJS.Platform {
+  const platform = options?.platform
+  return typeof platform === 'string' ? platform : process.platform
+}
+
 /** One export/import at a time; a second request is refused with 409. */
 let busy = false
 
@@ -253,7 +289,8 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Operation failed'
 }
 
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, options: ApplyOptions = {}): void {
+  const platform = platformOf(options)
   const routes = [
     {
       kind: 'exact' as const,
@@ -261,6 +298,14 @@ export function apply(ctx: Context): void {
       handler: async (request: IncomingMessage, response: ServerResponse) => {
         if (request.method !== 'POST' || !sameOriginRequest(request)) {
           return writeJson(response, 403, { ok: false, code: 'forbidden' })
+        }
+        if (!pickerAvailable(platform)) {
+          return writeJson(response, 200, {
+            ok: true,
+            path: null,
+            unsupported: true,
+            message: PICKER_UNAVAILABLE_MESSAGE,
+          })
         }
         try {
           const path = await withPicker(() => pickWithPowerShell('directory'))
@@ -276,6 +321,14 @@ export function apply(ctx: Context): void {
       handler: async (request: IncomingMessage, response: ServerResponse) => {
         if (request.method !== 'POST' || !sameOriginRequest(request)) {
           return writeJson(response, 403, { ok: false, code: 'forbidden' })
+        }
+        if (!pickerAvailable(platform)) {
+          return writeJson(response, 200, {
+            ok: true,
+            path: null,
+            unsupported: true,
+            message: PICKER_UNAVAILABLE_MESSAGE,
+          })
         }
         try {
           const path = await withPicker(() => pickWithPowerShell('file'))

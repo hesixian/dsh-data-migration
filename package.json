@@ -17,7 +17,13 @@
   },
   "files": [
     "lib",
+    "src",
     "cordis.patch.yml",
+    "tsconfig.json",
+    "tsdown.config.ts",
+    "tests",
+    "pnpm-workspace.yaml",
+    "docs/cross-machine-checklist.md",
     "README.md",
     "LICENSE"
   ],

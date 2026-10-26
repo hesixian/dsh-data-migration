@@ -27,6 +27,8 @@ DSH Web 的本地数据迁移插件。它把 DSH 的配置、profile 插件清�
 
 ## 安装
 
+### 装到本机（源码 / `link:`）
+
 ```powershell
 cd D:\code\dsh-data-migration
 pnpm install
@@ -40,6 +42,49 @@ dsh plugin --profile web add link:D:\code\dsh-data-migration
 
 > 插件的主机半（路由）在 `dsh web` 启动时装载，浏览器半在页面加载时装载。
 > **改动源码后必须重新 `pnpm build` 并重启 `dsh web`**，否则页面会调用到尚未注册的路由。
+
+### 装到另一台机器（tarball，推荐）
+
+本包是 `private: true`，没有发布到 npm（`npm view dsh-data-migration` 返回 404），所以目标机器
+**不能** `npm i dsh-data-migration`，也不能 `dsh plugin --profile web add dsh-data-migration` ——
+必须把包本体送过去。打 tarball 不依赖目标机有源码目录：
+
+```powershell
+# 源机器：先构建，再打包（顺序不能反，tarball 里的 lib/ 来自这一步）
+cd D:\code\dsh-data-migration
+pnpm build
+pnpm pack --pack-destination C:\payload
+# → C:\payload\dsh-data-migration-1.0.0.tgz（约 145 KB / 39 个文件，含 lib/ 与 src/）
+
+# 目标机器：tgz 放在长期保留的目录，再装
+dsh plugin --profile web add file:C:\payload\dsh-data-migration-1.0.0.tgz
+dsh --profile web --dump-config > $null; echo $LASTEXITCODE   # 应为 0
+```
+
+`dsh plugin` 只是把参数转发给 profile 目录下的 pnpm；装成功后 DSH 会把这个包**自动加入**
+`dsh.profile.bundles`（实测：全新 profile 装完 `bundles` 里就多了一条 `dsh-data-migration`）。
+之后重启 `dsh web`，**设置 → DSH 数据迁移** 面板即可用。
+
+目标机器前提：
+
+| 条件 | 检查命令 |
+| --- | --- |
+| Node ≥ 20，`pnpm` 在 PATH | `node --version`；`pnpm --version` |
+| 已装 dsh，版本与源机接近 | `dsh --version` |
+| profile 已自举 | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE`（0） |
+| 首次安装能访问 npm registry | 依赖从 registry 装，`lib/` 之外不含 `node_modules` |
+
+四条注意：
+
+- **`pnpm pack` 前必须 `pnpm build`**。tarball 里的 `lib/` 是构建产物；改了源码不重建，打进去的就是旧产物。
+  反过来，tarball 携带 `src/`、`tsconfig.json`、`tsdown.config.ts`、`tests/`，所以在目标机解开后
+  `pnpm install && pnpm build && pnpm test` 可以自己重建和验证（已实测通过）。
+- **profile 记的是 tgz 的绝对路径**：`"dsh-data-migration": "file:C:/payload/...tgz"`。tgz 被删或挪走后，
+  以后任何 `pnpm install` 都会失败 —— 所以放在固定目录，不要放 `%TEMP%`。
+- **DSH 版本不会替你把关**：本插件没有声明 `peerDependencies`，DSH 的插件兼容检查
+  （`dsh plugin allow-version` 那一套）不会拦它。换了 DSH 大版本，自己确认面板能打开、导出/预检/恢复能走通。
+- **系统文件对话框只在 Windows 上存在**（`powershell.exe` + WinForms）。Linux / macOS 上插件本身能装能跑，
+  但「浏览…」按钮不会弹窗，而是提示直接填写完整路径（主机侧有平台守卫，不会白等两分钟超时）。
 
 ## 使用
 
@@ -114,6 +159,8 @@ dsh-data-migration/
 | 迁移摘要只列出 1 个 API Key 变量 | 发现正则要求 `apiKeyEnv` 出现在行首且值到行尾，而 `settings.yaml` 用 flow 风格写作 `{ apiKeyEnv: NAME, models: [...] }`，值后面是逗号 | 改为逐行扫描、允许行内任意位置，并校验值后面必须是分隔符，避免把注释和非法值算进来 |
 | 预检解密出的明文凭据长期留在 `%TEMP%` | 暂存目录只在恢复成功时才删除；只预检不恢复（或操作过期）就永久残留 | 恢复结束即删除；进程退出时删除本进程创建的；超过 30 分钟未恢复的残留由下一次预检清理 |
 | 迁到单盘机器后 `dsh` 拒绝启动 | 源机器插件在 `D:\...`，而 `link:` 记的是绝对路径；目标机没有 D 盘，路径无法存在，`pnpm install` 却仍退出 0 | 预检检测记录路径所在盘是否存在，不存在则把源码改放到 `<DSH 主目录>\linked-plugins\<插件名>`，并同步改写 `package.json` / `pnpm-lock.yaml` 的 `link:` 声明与 pnpm `storeDir`；改道明细在摘要中列明 |
+| 插件只能靠拷源码装到别的机器，tarball 又跑不起来第二次构建 | `files` 只发布 `lib/` 构建产物，`pnpm pack` 打出的包里没有 `src/`、`tsconfig.json`、`tsdown.config.ts`、`tests/` | 把源码与构建/测试配置一并列入 `files`；实测解开 tarball 后 `pnpm install && pnpm build` 可重建 `lib/`（`pnpm test` 也能跑） |
+| 非 Windows 上点「浏览…」白等两分钟 | 选择器是 `powershell.exe` + WinForms，路由没做平台判断，`spawn` 失败被当成取消，面板一直停在「等待系统对话框」直到超时 | 新增 `pickerAvailable()` 平台守卫：非 `win32` 直接回 `unsupported` 与「请填写完整路径」的提示，不再尝试弹窗；面板按该字段显示中性说明而非报错 |
 
 ## 许可证
 

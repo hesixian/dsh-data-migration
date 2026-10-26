@@ -35,7 +35,8 @@ link:D:/code/提示词/dsh-safe-plugin
 | --- | --- | --- |
 | 0.1 | `cd D:\code\dsh-data-migration; pnpm build` | 两个 `Build complete` |
 | 0.2 | 重启 `dsh web`，打开 **设置 → DSH 数据迁移** | 面板能打开；「导出」区有**「把 profile 中 link: 依赖指向的插件源码一并打包」**（没有就是加载了旧构建） |
-| 0.3 | `dsh --version` | 记下来，新机器要装同一版本（当前 `0.1.5-rc.1`） |
+| 0.3 | `dsh --version` | 记下来，新机器要装同一版本（本机 2026-10 复核为 `0.2.0-rc.2`） |
+| 0.4 | 要把插件本体也带过去就打 tarball：`pnpm pack --pack-destination C:\payload` | 约 **145 KB / 39 个文件**，含 `lib/`、`src/`、`tests/`、`cordis.patch.yml`（阶段 2 A 路线用） |
 
 ## 阶段 1：源机器（导出）
 
@@ -46,23 +47,36 @@ link:D:/code/提示词/dsh-safe-plugin
 | 1.3 | 点「导出」 | 文件约 **0.92 MB**（不勾携带约 0.73 MB） |
 | 1.4 | 记下界面显示的 SHA-256 | 用于传完后校验 |
 
-## 阶段 2：把代码和迁移包送到新机器
+## 阶段 2：把本插件和迁移包送到新机器
 
-本插件本身必须先在长新机器上跑起来才谈得上导入，所以先拿到源码。**放在哪个盘都行**，C 盘即可。
+本插件必须先在新机器上跑起来才谈得上导入，所以先拿到插件本体。**放在哪个盘都行**，C 盘即可。
+迁移包单独用 U 盘传。**不要**走聊天软件或公共网盘。
 
-**推荐 B（今晚最稳）**，因为这台机器连 `github.com:443` 被阻断（`api.github.com` 通、`github.com` 不通），
-新机器的网络状况未知：
+三条路线任选。推荐 **A（tarball）**：目标机不需要源码目录，路径也由 pnpm 直接写进 profile。
 
-**A. 走 GitHub** —— 修复已合并进 `main`，直接 clone 主分支即可：
+**A. tarball（推荐）**
+
+```powershell
+# 源机器：顺序不能反，tarball 里的 lib/ 来自这一步
+cd D:\code\dsh-data-migration
+pnpm build
+pnpm pack --pack-destination C:\payload
+# → C:\payload\dsh-data-migration-1.0.0.tgz（约 145 KB / 39 个文件，含 lib/ 与 src/）
+```
+
+把 tgz 拷到新机器的**固定目录**（例 `C:\payload\`），按阶段 3 A 路线装。
+
+> **别放 `%TEMP%`**：profile 会把 `file:C:/.../...tgz` 的**绝对路径**记进 `package.json`；
+> tgz 被清理或挪走之后，以后任何 `pnpm install` 都会失败。
+
+**B. 走 GitHub** —— 仓库可访问（已复核：`git ls-remote https://github.com/hesixian/dsh-data-migration` 成功）：
 
 ```powershell
 git clone https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migration
 ```
 
-**B. 走 U 盘** —— 把这台机器的 `D:\code\dsh-data-migration` 整个目录拷到新机器的 `C:\code\dsh-data-migration`，
-拷贝时排除 `node_modules` 和 `.git`。新机器上再 `pnpm install && pnpm build` 即可。
-
-迁移包单独用 U 盘传。**不要**走聊天软件或公共网盘。
+**C. 走 U 盘拷源码** —— 把这台机器的 `D:\code\dsh-data-migration` 整个目录拷到新机器的
+`C:\code\dsh-data-migration`，拷贝时排除 `node_modules` 和 `.git`。
 
 ## 阶段 3：新机器（装 DSH 和本插件）
 
@@ -71,18 +85,39 @@ git clone https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migrat
 | # | 命令 | 期望 |
 | --- | --- | --- |
 | 3.1 | `node --version` / `pnpm --version` | Node ≥ 20；没有 pnpm 就 `npm i -g pnpm` |
-| 3.2 | `npm i -g @deepseek-ai/dsh@0.1.5-rc.1` | 安装成功 |
-| 3.3 | `dsh --version` | `0.1.5-rc.1`，**必须与源机器一致** |
+| 3.2 | `npm i -g @deepseek-ai/dsh@<源机器版本>` | 安装成功 |
+| 3.3 | `dsh --version` | 与源机器一致（本机 2026-10 复核为 `0.2.0-rc.2`；版本差太远时面板/接口可能对不上） |
 | 3.4 | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0**。这步会自举出 `%USERPROFILE%\.dsh\profiles\web\`（含 `package.json`/`cordis.yml`/`pnpm-workspace.yaml`），是下一步的前提 |
-| 3.5 | `cd C:\code\dsh-data-migration; pnpm install; pnpm build` | 两个 `Build complete` |
-| 3.6 | `dsh plugin --profile web add link:C:\code\dsh-data-migration` | pnpm 写入 `profiles\web\package.json` 并建软链 |
-| 3.7 | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0** |
 
-> `dsh plugin --profile <名字> <参数…>` 只是把参数转发给该 profile 目录下的 pnpm。
+然后按阶段 2 选的路线二选一。
 
-> 3.7 是「本插件能在新机器上加载」的第一道独立判据，由 `dsh` 本体给出，不经过本插件。
+**A（tarball）**
+
+| # | 命令 | 期望 |
+| --- | --- | --- |
+| 3.5A | `dsh plugin --profile web add file:C:\payload\dsh-data-migration-1.0.0.tgz` | pnpm 退出 0（实测装 29 个包）；`profiles\web\package.json` 出现 `"dsh-data-migration": "file:C:/payload/...tgz"`，`dsh.profile.bundles` 末尾**自动**多出 `dsh-data-migration` |
+| 3.6A | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0** |
+
+> tgz 里同时带 `lib/` 和 `src/`：想在新机器上改插件源码，可以解开 tgz 后
+> `pnpm install; pnpm build; pnpm test`，不必再从 GitHub 或 U 盘取源码。
+
+**B / C（源码，`link:`）**
+
+| # | 命令 | 期望 |
+| --- | --- | --- |
+| 3.5B | `cd C:\code\dsh-data-migration; pnpm install; pnpm build` | 两个 `Build complete` |
+| 3.6B | `dsh plugin --profile web add link:C:\code\dsh-data-migration` | pnpm 写入 `profiles\web\package.json` 并建软链 |
+
+> `dsh plugin --profile <名字> <参数…>` 只是把参数转发给该 profile 目录下的 pnpm —— `file:`（tarball）、
+> `link:`（目录）、registry 包名、git 地址都能用。
+
+> 3.6A / 3.6B 是「本插件能在新机器上加载」的第一道独立判据，由 `dsh` 本体给出，不经过本插件。
 
 > 之后启动一次 `dsh web`，**设置 → DSH 数据迁移** 面板出现，才能导入。
+
+> **阶段 4 会改写这条依赖**：迁移包记录的是源机器的 `link:D:/code/dsh-data-migration`，恢复时会被改写成
+> `link:<home>\linked-plugins\dsh-data-migration`（源码随包携带）。所以 tarball 只是「让面板先打得开」的引导，
+> 恢复后生效的是 `linked-plugins` 那一份。
 
 ## 阶段 4：新机器（导入迁移包）
 
@@ -153,11 +188,20 @@ Test-Path "$env:USERPROFILE\.dsh\profiles\web\node_modules\cloudflared\bin\cloud
 **`web` profile 不受影响**（bundles 里没有它，`cordis.patch.yml` 中相关片段是注释掉的）。
 处理方式：今晚先只用 `web`；或手工把该目录从源机器拷到新机器的同一位置（`profiles\cc-tui\node_modules\` 下）。
 
+### 非 Windows 机器上没有系统文件对话框
+
+选择器是 `powershell.exe` + WinForms，只在 Windows 上存在。Linux / macOS 上插件本身能装能跑
+（`dsh plugin add`、`dump-config` 都正常），但「浏览…」按钮不会弹窗，而是返回 `unsupported` 与
+「请直接填写完整路径」的提示 —— 面板按中性提示显示，不再白等两分钟超时（主机侧平台守卫已覆盖）。
+导出/预检/恢复都能用，只要手填完整路径。
+
 ### 其它
 
 - `desktop` / `headless` 没有 `pnpm-lock.yaml`，会被跳过并在面板标为「缺少 lockfile」。预期行为。
 - 恢复后面板不再提示「重启以载入环境变量」——环境变量只写入当前进程，重启反而会丢；需要持久化请自行 `setx`。
 - 源机器上插件若停靠在 D 盘，`linked-plugins` 会落在 C 盘的 DSH 主目录里（即 `%USERPROFILE%\.dsh`），占用约 0.7 MB。
+- 用 tarball（阶段 2 A）装时依赖从 registry 现拉，`lib/` 之外不含 `node_modules`，目标机第一次安装必须能联网；
+  装完 profile 里记的是 `file:C:/...tgz` 的**绝对路径**，tgz 挪走或删掉后 `pnpm install` 会失败 —— 放固定目录。
 
 ## 排查表
 
@@ -171,7 +215,10 @@ Test-Path "$env:USERPROFILE\.dsh\profiles\web\node_modules\cloudflared\bin\cloud
 | 面板显示 `install-failed` | pnpm 装不上（网络/registry） | 在 `%USERPROFILE%\.dsh\profiles\web` 手动跑 `pnpm install --frozen-lockfile` 看报错 |
 | 面板显示 `spawn-failed` | 找不到 pnpm | `npm i -g pnpm`，确认在 PATH |
 | `cloudflared` 功能报错 | 跳过了 lifecycle scripts | 在 `profiles\web` 下 `pnpm rebuild cloudflared` |
-| `dump-config` 报 `cannot resolve profile bundle "@deepseek-ai/dsh-base"` | dsh 本体没装好 | 重装 `@deepseek-ai/dsh@0.1.5-rc.1` |
+| `dump-config` 报 `cannot resolve profile bundle "@deepseek-ai/dsh-base"` | dsh 本体没装好 | 重装 `@deepseek-ai/dsh@<源机版本>` |
+| 点「浏览…」提示「系统文件对话框仅在 Windows 上可用」 | 目标机不是 Windows（预期行为） | 手填完整路径；这不是报错，导出/预检/恢复照常可用 |
+| `pnpm install`（或面板的自动安装）报找不到 `file:...tgz` | tgz 被挪走或清理了，而 profile 记的是绝对路径 | 把 tgz 放回原路径；或重新 `dsh plugin --profile web add file:<新路径>` |
+| 装 tarball 后 `dsh.profile.bundles` 里没有 `dsh-data-migration` | pnpm 那一步失败或被中断，包没写进 manifest | 看 pnpm 输出；重跑 `dsh plugin --profile web add file:...tgz`（成功时 DSH 会自动追加到 bundles） |
 
 ## 回滚
 

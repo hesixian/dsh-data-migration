@@ -40,6 +40,10 @@ dsh plugin --profile web add link:D:\code\dsh-data-migration
 
 > 插件的主机半（路由）在 `dsh web` 启动时装载，浏览器半在页面加载时装载。
 > **改动源码后必须重新 `pnpm build` 并重启 `dsh web`**，否则页面会调用到尚未注册的路由。
+>
+> `pnpm install` 会通过 `prepare` 自动构建一次，所以新克隆的仓库不会出现“装了但没有 `lib/`”的状态。
+> 构建产物自包含：`lib/index.mjs` 只 import Node 内置模块，`lib/client.js` 只 require 宿主提供的
+> `react`，插件目录因此不需要存在 `node_modules` 就能被 `link:` 直接装载。
 
 ## 使用
 
@@ -114,6 +118,8 @@ dsh-data-migration/
 | 迁移摘要只列出 1 个 API Key 变量 | 发现正则要求 `apiKeyEnv` 出现在行首且值到行尾，而 `settings.yaml` 用 flow 风格写作 `{ apiKeyEnv: NAME, models: [...] }`，值后面是逗号 | 改为逐行扫描、允许行内任意位置，并校验值后面必须是分隔符，避免把注释和非法值算进来 |
 | 预检解密出的明文凭据长期留在 `%TEMP%` | 暂存目录只在恢复成功时才删除；只预检不恢复（或操作过期）就永久残留 | 恢复结束即删除；进程退出时删除本进程创建的；超过 30 分钟未恢复的残留由下一次预检清理 |
 | 迁到单盘机器后 `dsh` 拒绝启动 | 源机器插件在 `D:\...`，而 `link:` 记的是绝对路径；目标机没有 D 盘，路径无法存在，`pnpm install` 却仍退出 0 | 预检检测记录路径所在盘是否存在，不存在则把源码改放到 `<DSH 主目录>\linked-plugins\<插件名>`，并同步改写 `package.json` / `pnpm-lock.yaml` 的 `link:` 声明与 pnpm `storeDir`；改道明细在摘要中列明 |
+| 本地安装后插件不激活，`dsh web` 只报“某个 client bundle 找不到” | `lib/` 在 `.gitignore` 里，新克隆的仓库没有构建产物；`dsh` 只在启动时解析 `exports["./client"]`，缺文件时不会提示“先构建”，而是把整行判为激活失败 | `scripts.prepare` 挂上 `tsdown`，`pnpm install` 即产出双产物；README 安装步骤同步说明 |
+| 插件在别的机器上没有 `node_modules` 时主机半直接 import 失败 | 主机半唯一的外部依赖 `tar-stream` 被 tsdown 默认外部化，Node 会去插件目录下的 `node_modules` 找，而 `link:` 安装不会替插件装依赖 | 构建配置加 `noExternal: ['tar-stream']`，把 tar 实现内联进 `lib/index.mjs`；产物只 import Node 内置模块，可用 `node -e "import('./lib/index.mjs')"` 在没有依赖的目录里独立验证 |
 
 ## 许可证
 

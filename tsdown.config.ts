@@ -33,6 +33,17 @@ const external = [
   'react-dom',
 ]
 
+/**
+ * `tar-stream` is the host half's only non-builtin import, and it must be
+ * INLINED. A `link:`-installed plugin is resolved from its source directory,
+ * so an external import would be looked up in `<repo>/node_modules` — the one
+ * directory a fresh clone does not have. The host half would then fail to
+ * import and `dsh web` would report the plugin as not activated, with no hint
+ * that the real cause was a missing dependency of the plugin's own checkout.
+ * Inlining makes `lib/index.mjs` self-contained: node builtins only.
+ */
+const noExternal = ['tar-stream']
+
 export default defineConfig([
   {
     name: 'dsh-data-migration:host',
@@ -43,6 +54,7 @@ export default defineConfig([
     dts: true,
     sourcemap: true,
     external,
+    noExternal,
   },
   {
     name: 'dsh-data-migration:client',
@@ -50,7 +62,10 @@ export default defineConfig([
     format: 'cjs',
     outDir: 'lib',
     clean: false,
-    dts: true,
+    // No dts: the browser half is consumed only by the module loader, which
+    // reads `exports["./client"]` as a script, not as a typed module. Emitting
+    // types here only produced a stray `client.ts.map` beside the real bundle.
+    dts: false,
     sourcemap: true,
     external,
     outputOptions: {

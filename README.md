@@ -43,11 +43,23 @@ dsh plugin --profile web add link:D:\code\dsh-data-migration
 > 插件的主机半（路由）在 `dsh web` 启动时装载，浏览器半在页面加载时装载。
 > **改动源码后必须重新 `pnpm build` 并重启 `dsh web`**，否则页面会调用到尚未注册的路由。
 
-### 装到另一台机器（tarball，推荐）
+### 装到另一台机器（npm，推荐）
 
-本包是 `private: true`，没有发布到 npm（`npm view dsh-data-migration` 返回 404），所以目标机器
-**不能** `npm i dsh-data-migration`，也不能 `dsh plugin --profile web add dsh-data-migration` ——
-必须把包本体送过去。打 tarball 不依赖目标机有源码目录：
+```powershell
+dsh plugin --profile web add dsh-data-migration
+dsh --profile web --dump-config > $null; echo $LASTEXITCODE   # 应为 0
+```
+
+包已发布到 npm：<https://www.npmjs.com/package/dsh-data-migration>（`latest` = `1.0.0`，39 个文件 / 146.6 kB）。
+`dsh plugin` 只是把参数转发给 profile 目录下的 pnpm；装成功后 DSH 会把这个包**自动加入**
+`dsh.profile.bundles`（实测：全新 profile 装完 `bundles` 里就多了一条 `dsh-data-migration`）。
+之后重启 `dsh web`，**设置 → DSH 数据迁移** 面板即可用。
+
+DSH 的**插件市场**里也能搜到本插件（它按 GitHub topic `dsh-plugin` 检索），安装时填包名 `dsh-data-migration`。
+
+### 离线安装（tarball）
+
+目标机连不上 npm 时，用 tarball 把包本体送过去（内容与 npm 上的一致）：
 
 ```powershell
 # 源机器：先构建，再打包（顺序不能反，tarball 里的 lib/ 来自这一步）
@@ -60,10 +72,6 @@ pnpm pack --pack-destination C:\payload
 dsh plugin --profile web add file:C:\payload\dsh-data-migration-1.0.0.tgz
 dsh --profile web --dump-config > $null; echo $LASTEXITCODE   # 应为 0
 ```
-
-`dsh plugin` 只是把参数转发给 profile 目录下的 pnpm；装成功后 DSH 会把这个包**自动加入**
-`dsh.profile.bundles`（实测：全新 profile 装完 `bundles` 里就多了一条 `dsh-data-migration`）。
-之后重启 `dsh web`，**设置 → DSH 数据迁移** 面板即可用。
 
 目标机器前提：
 
@@ -89,7 +97,7 @@ dsh --profile web --dump-config > $null; echo $LASTEXITCODE   # 应为 0
 ## 使用
 
 1. 旧机：选择保存文件夹（或填写完整 `.dsh-migrate` 路径），设置至少 12 位密码，点“导出”。
-2. 把迁移包传到新机，并在新机安装本插件。
+2. 把迁移包传到新机，并在新机安装本插件（`dsh plugin --profile web add dsh-data-migration`）。
 3. 新机：选择迁移包（文件或所在文件夹）并输入密码，点“预检”。这一步不会修改本机配置。
 4. 阅读预检摘要，勾选敏感凭据确认，按需保留“自动安装 profile 依赖”。
    - 若摘要里出现 `link:` 依赖，确认“迁移包已携带以下插件源码”；没有携带的条目必须手工放到原路径。

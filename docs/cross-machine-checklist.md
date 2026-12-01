@@ -49,12 +49,19 @@ link:D:/code/提示词/dsh-safe-plugin
 
 ## 阶段 2：把本插件和迁移包送到新机器
 
-本插件必须先在新机器上跑起来才谈得上导入，所以先拿到插件本体。**放在哪个盘都行**，C 盘即可。
 迁移包单独用 U 盘传。**不要**走聊天软件或公共网盘。
 
-三条路线任选。推荐 **A（tarball）**：目标机不需要源码目录，路径也由 pnpm 直接写进 profile。
+本插件必须先在新机器上跑起来才谈得上导入。四条路线任选，推荐 **A（npm）**。
 
-**A. tarball（推荐）**
+**A. 从 npm 装（推荐）**
+
+包已发布到 npm（`latest` = `1.0.0`，验收于 2026-12-01），新机器联网即可，不需要源码目录：
+
+```powershell
+dsh plugin --profile web add dsh-data-migration
+```
+
+**B. tarball（离线）**
 
 ```powershell
 # 源机器：顺序不能反，tarball 里的 lib/ 来自这一步
@@ -64,18 +71,18 @@ pnpm pack --pack-destination C:\payload
 # → C:\payload\dsh-data-migration-1.0.0.tgz（约 145 KB / 39 个文件，含 lib/ 与 src/）
 ```
 
-把 tgz 拷到新机器的**固定目录**（例 `C:\payload\`），按阶段 3 A 路线装。
+把 tgz 拷到新机器的**固定目录**（例 `C:\payload\`），按阶段 3 B 路线装。
 
 > **别放 `%TEMP%`**：profile 会把 `file:C:/.../...tgz` 的**绝对路径**记进 `package.json`；
 > tgz 被清理或挪走之后，以后任何 `pnpm install` 都会失败。
 
-**B. 走 GitHub** —— 仓库可访问（已复核：`git ls-remote https://github.com/hesixian/dsh-data-migration` 成功）：
+**C. 走 GitHub** —— 仓库可访问（已复核：`git ls-remote https://github.com/hesixian/dsh-data-migration` 成功）：
 
 ```powershell
 git clone https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migration
 ```
 
-**C. 走 U 盘拷源码** —— 把这台机器的 `D:\code\dsh-data-migration` 整个目录拷到新机器的
+**D. 走 U 盘拷源码** —— 把这台机器的 `D:\code\dsh-data-migration` 整个目录拷到新机器的
 `C:\code\dsh-data-migration`，拷贝时排除 `node_modules` 和 `.git`。
 
 ## 阶段 3：新机器（装 DSH 和本插件）
@@ -89,35 +96,42 @@ git clone https://github.com/hesixian/dsh-data-migration C:\code\dsh-data-migrat
 | 3.3 | `dsh --version` | 与源机器一致（本机 2026-10 复核为 `0.2.0-rc.2`；版本差太远时面板/接口可能对不上） |
 | 3.4 | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0**。这步会自举出 `%USERPROFILE%\.dsh\profiles\web\`（含 `package.json`/`cordis.yml`/`pnpm-workspace.yaml`），是下一步的前提 |
 
-然后按阶段 2 选的路线二选一。
+然后按阶段 2 选的路线装插件。
 
-**A（tarball）**
+**A（npm）**
 
 | # | 命令 | 期望 |
 | --- | --- | --- |
-| 3.5A | `dsh plugin --profile web add file:C:\payload\dsh-data-migration-1.0.0.tgz` | pnpm 退出 0（实测装 29 个包）；`profiles\web\package.json` 出现 `"dsh-data-migration": "file:C:/payload/...tgz"`，`dsh.profile.bundles` 末尾**自动**多出 `dsh-data-migration` |
+| 3.5A | `dsh plugin --profile web add dsh-data-migration` | pnpm 退出 0（实测装 30 个包）；`profiles\web\package.json` 出现 `"dsh-data-migration": "^1.0.0"`，`dsh.profile.bundles` 末尾**自动**多出 `dsh-data-migration` |
 | 3.6A | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0** |
+
+**B（tarball）**
+
+| # | 命令 | 期望 |
+| --- | --- | --- |
+| 3.5B | `dsh plugin --profile web add file:C:\payload\dsh-data-migration-1.0.0.tgz` | pnpm 退出 0（实测装 29 个包）；`profiles\web\package.json` 出现 `"dsh-data-migration": "file:C:/payload/...tgz"`，`dsh.profile.bundles` 末尾**自动**多出 `dsh-data-migration` |
+| 3.6B | `dsh --profile web --dump-config > $null; echo $LASTEXITCODE` | **0** |
 
 > tgz 里同时带 `lib/` 和 `src/`：想在新机器上改插件源码，可以解开 tgz 后
 > `pnpm install; pnpm build; pnpm test`，不必再从 GitHub 或 U 盘取源码。
 
-**B / C（源码，`link:`）**
+**C / D（源码，`link:`）**
 
 | # | 命令 | 期望 |
 | --- | --- | --- |
-| 3.5B | `cd C:\code\dsh-data-migration; pnpm install; pnpm build` | 两个 `Build complete` |
-| 3.6B | `dsh plugin --profile web add link:C:\code\dsh-data-migration` | pnpm 写入 `profiles\web\package.json` 并建软链 |
+| 3.5C | `cd C:\code\dsh-data-migration; pnpm install; pnpm build` | 两个 `Build complete` |
+| 3.6C | `dsh plugin --profile web add link:C:\code\dsh-data-migration` | pnpm 写入 `profiles\web\package.json` 并建软链 |
 
 > `dsh plugin --profile <名字> <参数…>` 只是把参数转发给该 profile 目录下的 pnpm —— `file:`（tarball）、
 > `link:`（目录）、registry 包名、git 地址都能用。
 
-> 3.6A / 3.6B 是「本插件能在新机器上加载」的第一道独立判据，由 `dsh` 本体给出，不经过本插件。
+> 3.6 A/B/C 是「本插件能在新机器上加载」的第一道独立判据，由 `dsh` 本体给出，不经过本插件。
 
 > 之后启动一次 `dsh web`，**设置 → DSH 数据迁移** 面板出现，才能导入。
 
 > **阶段 4 会改写这条依赖**：迁移包记录的是源机器的 `link:D:/code/dsh-data-migration`，恢复时会被改写成
-> `link:<home>\linked-plugins\dsh-data-migration`（源码随包携带）。所以 tarball 只是「让面板先打得开」的引导，
-> 恢复后生效的是 `linked-plugins` 那一份。
+> `link:<home>\linked-plugins\dsh-data-migration`（源码随包携带）。所以阶段 2 装的那份只是「让面板先打得开」的引导，
+> 恢复后生效的是 `linked-plugins` 那一份（用 npm 装时同理）。
 
 ## 阶段 4：新机器（导入迁移包）
 

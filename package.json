@@ -2,8 +2,21 @@
   "name": "dsh-data-migration",
   "version": "1.0.0",
   "description": "DSH 数据迁移插件：把 settings、profile 插件清单、skills、presets、storages、插件私有数据与凭据打包成一个密码保护的 .dsh-migrate 文件，并在新机器上预检后恢复。",
-  "private": true,
   "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "migration",
+    "backup"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hesixian/dsh-data-migration.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "lib/index.mjs",
   "types": "lib/index.d.mts",
